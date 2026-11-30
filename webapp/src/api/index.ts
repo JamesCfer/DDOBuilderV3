@@ -131,28 +131,8 @@ export const api = {
   // Crafting systems (Crafting page — reference data, not build data)
   crafting: () => get<CraftingSystemSummary[]>('/crafting'),
   craftingSystem: (key: string) => get<CraftingSystemDetail>(`/crafting/${encodeURIComponent(key)}`),
-  // In-game DungeonHelper plugins (downloads, not build data)
-  plugins: () => get<PluginCatalogue>('/plugins'),
   /** Whether this server can deliver bug reports (Discord bot configured). */
   bugReportConfig: () => get<{ enabled: boolean }>('/bug-report/config'),
   sendBugReport: (report: { text: string; page?: string; version?: string; release?: string; updated?: string; kind?: 'bug' | 'idea' | 'other' }) =>
     post<{ ok: true }>('/bug-report', report),
-}
-
-/** A downloadable in-game plugin release (see /api/plugins). */
-export interface PluginRelease {
-  key: string
-  name: string
-  author: string
-  description: string
-  manifest: string
-  version: string | null
-  notes: string | null
-  zipUrl: string | null
-  isManager: boolean
-}
-
-export interface PluginCatalogue {
-  managerKey: string
-  plugins: PluginRelease[]
 }
