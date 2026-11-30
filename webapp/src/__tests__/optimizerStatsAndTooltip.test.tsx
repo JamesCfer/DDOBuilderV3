@@ -163,7 +163,7 @@ describe('Plugins page', () => {
     expect(defaultWorkspaces('Plugins')[0].windows.map(w => w.panel)).toContain('Dungeon Help')
   })
 
-  it('renders its empty state without inventing plugins', async () => {
+  it('is an empty page: no plugin listings or download links', async () => {
     const mod = await import('../components/plugins/PluginsPanel')
     const container = document.createElement('div')
     document.body.appendChild(container)
@@ -173,14 +173,7 @@ describe('Plugins page', () => {
       root.render(React.createElement(mod.default))
     })
     mounted.push({ root, container })
-    expect(container.textContent).toContain('DDO Plugins')
-    // Nothing is fetched in this environment, so no plugin card, download link
-    // or version is invented — only the DungeonHelper explainer link stands.
-    expect(container.textContent).toContain('Loading the plugin catalogue')
-    expect(container.querySelectorAll('a')).toHaveLength(1)
-    expect(container.querySelectorAll('a')[0].getAttribute('href'))
-      .toBe('https://www.dungeonhelper.com/')
-    // The page never credits a plugin to an individual account name.
-    expect(container.textContent).not.toMatch(/\bby [A-Z]/)
+    expect(container.textContent).toBe('DDO Plugins')
+    expect(container.querySelectorAll('a')).toHaveLength(0)
   })
 })
