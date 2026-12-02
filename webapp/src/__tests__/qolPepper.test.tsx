@@ -221,6 +221,18 @@ describe('ClassSelector level boxes', () => {
     expect(latestBuild!.levelClasses[4]).toBe('')
   })
 
+  it('clicking a box then another box swaps them (touch has no drag)', async () => {
+    const mod = await import('../components/builder/ClassSelector')
+    const container = await mount(React.createElement(mod.default), pepperBuild())
+    await act(async () => { levelBoxes(container)[0].click() })   // pick up Dragon Lord
+    await act(async () => { levelBoxes(container)[4].click() })   // drop on Rogue
+    expect(latestBuild!.levelClasses[0]).toBe('Rogue')
+    expect(latestBuild!.levelClasses[4]).toBe('Dragon Lord')
+    // Nothing stays armed: a third click picks up again instead of painting.
+    await act(async () => { levelBoxes(container)[1].click() })
+    expect(latestBuild!.levelClasses[1]).toBe('Fighter')
+  })
+
   it('Clear all empties every heroic level', async () => {
     const mod = await import('../components/builder/ClassSelector')
     const container = await mount(React.createElement(mod.default), pepperBuild())
@@ -385,5 +397,53 @@ describe('PastLivesPanel "+1 all" completionist buttons', () => {
       .find(b => b.textContent === 'Clear') as HTMLButtonElement
     await act(async () => { clear.click() })
     expect(latestBuild!.pastLives['Morninglord'] ?? 0).toBe(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Level Plan: class order set from the Level Training cards (tester report:
+// "can not figure out how to change class level order in the level plan tab")
+// ---------------------------------------------------------------------------
+
+describe('LevelTrainingPanel class order', () => {
+  function splitBuild(): CharacterBuild {
+    const levels = Array.from({ length: 20 }, () => 'Fighter')
+    levels[0] = 'Rogue'
+    return {
+      ...emptyBuild(),
+      race: 'Human',
+      levelClasses: levels,
+      classes: [{ name: 'Rogue', levels: 1 }, { name: 'Fighter', levels: 19 }, { name: '', levels: 0 }],
+      totalLevel: 20,
+    }
+  }
+
+  it('moves a class level later with the down arrow', async () => {
+    const mod = await import('../components/builder/LevelTrainingPanel')
+    const container = await mount(React.createElement(mod.default), splitBuild())
+    const down = container.querySelector('button[aria-label="Move level 1 later"]') as HTMLButtonElement
+    expect(down.disabled).toBe(false)
+    await act(async () => { down.click() })
+    expect(latestBuild!.levelClasses[0]).toBe('Fighter')
+    expect(latestBuild!.levelClasses[1]).toBe('Rogue')
+  })
+
+  it('disables a move that would swap two levels of the same class', async () => {
+    const mod = await import('../components/builder/LevelTrainingPanel')
+    const container = await mount(React.createElement(mod.default), splitBuild())
+    const up = container.querySelector('button[aria-label="Move level 3 earlier"]') as HTMLButtonElement
+    expect(up.disabled).toBe(true)
+  })
+
+  it('sets the class of a level from its dropdown', async () => {
+    const mod = await import('../components/builder/LevelTrainingPanel')
+    const container = await mount(React.createElement(mod.default), splitBuild())
+    const select = container.querySelector('select[aria-label="Class at level 7"]') as HTMLSelectElement
+    await act(async () => {
+      select.value = 'Rogue'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(latestBuild!.levelClasses[6]).toBe('Rogue')
+    expect(latestBuild!.classes.find(c => c.name === 'Rogue')!.levels).toBe(2)
   })
 })

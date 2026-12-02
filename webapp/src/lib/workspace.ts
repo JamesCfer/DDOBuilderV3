@@ -186,8 +186,11 @@ const CHARACTER_DEFAULTS: Workspace[] = [
     ['Spells',            0,  0, 40, 34],
     ['DCs',              40,  0, 22, 34],
   ]),
+  // The Classes editor sits beside the per-level view so the class order
+  // is set where testers look for it (it was on no tab at all).
   ws('levelplan', 'Level Plan', [
-    ['Level Training',    0,  0, 62, 36],
+    ['Classes',           0,  0, 22, 36],
+    ['Level Training',   22,  0, 40, 36],
   ]),
   ws('enhancements', 'Enhancements', [
     ['Enhancements',      0,  0, 48, 36],
@@ -323,6 +326,23 @@ function sanitizeWorkspace(raw: unknown): Workspace | null {
 }
 
 /**
+ * Built-in tabs whose default gained a window: a stored copy still holding
+ * exactly the old default's panels was never rearranged, so it takes the new
+ * default. One the user changed is left alone.
+ */
+const UPGRADED_DEFAULTS: Partial<Record<PageId, Record<string, string[]>>> = {
+  Character: { levelplan: ['Level Training'] },
+}
+
+function upgradeBuiltin(page: PageId, w: Workspace): Workspace {
+  const old = UPGRADED_DEFAULTS[page]?.[w.id]
+  if (!old || !w.builtin) return w
+  const panels = w.windows.map(x => x.panel)
+  if (panels.length !== old.length || panels.some((p, i) => p !== old[i])) return w
+  return defaultWorkspace(page, w.id) ?? w
+}
+
+/**
  * Parse a stored layout. Unknown pages fall back to their defaults; a page
  * with an empty tab list is a real choice on Character (the user removed
  * every custom tab and… no: built-ins cannot be removed, so an empty list
@@ -340,6 +360,7 @@ export function parseLayout(raw: string | null): LayoutState | null {
     const list = (stored.layout as Partial<LayoutState>)[page]
     if (!Array.isArray(list)) continue
     const cleaned = list.map(sanitizeWorkspace).filter((w): w is Workspace => w !== null)
+      .map(w => upgradeBuiltin(page, w))
     if (cleaned.length === 0) continue
     // Built-in tabs that a newer version added appear at the end, so an
     // upgrade never loses a tab the user has not seen yet.

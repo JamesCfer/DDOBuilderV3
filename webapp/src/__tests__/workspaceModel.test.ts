@@ -159,6 +159,19 @@ describe('storage format', () => {
     expect(back.Character.map(t => t.id)).toEqual(defaultWorkspaces('Character').map(t => t.id))
   })
 
+  it('upgrades an untouched old Level Plan tab to include the Classes editor', () => {
+    const layout = defaultLayout()
+    const idx = layout.Character.findIndex(t => t.id === 'levelplan')
+    const oldTab = { ...layout.Character[idx], windows: [{ ...win('lp', 0, 0), panel: 'Level Training' }] }
+    layout.Character[idx] = oldTab
+    const back = parseLayout(serializeLayout(layout))!
+    expect(back.Character[idx].windows.map(w => w.panel)).toEqual(['Classes', 'Level Training'])
+    // A Level Plan tab the user rearranged is left as it is.
+    layout.Character[idx] = { ...oldTab, windows: [...oldTab.windows, { ...win('n', 600, 0), panel: 'Notes' }] }
+    const kept = parseLayout(serializeLayout(layout))!
+    expect(kept.Character[idx].windows.map(w => w.panel)).toEqual(['Level Training', 'Notes'])
+  })
+
   it('drops malformed windows and falls back per page', () => {
     const raw = JSON.stringify({ v: 1, layout: {
       Crafting: [{ id: 'crafting', name: 'Crafting', windows: [{ panel: 'Notes', x: 0, y: 0, w: 300, h: 200 }, { nope: true }] }],
