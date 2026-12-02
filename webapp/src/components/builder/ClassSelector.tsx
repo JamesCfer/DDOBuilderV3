@@ -45,6 +45,12 @@ export default function ClassSelector() {
   const [loading, setLoading] = useState(true)
   /** Class picked up by click ('' = eraser, null = nothing armed). */
   const [armed, setArmed] = useState<string | null>(null)
+  /**
+   * Heroic box the armed class was picked up from (0-based), or null when it
+   * came from the palette. Tapping another box then swaps the two, which is
+   * how the order is changed on touch screens where drag and drop is absent.
+   */
+  const [armedFrom, setArmedFrom] = useState<number | null>(null)
   /** Class being dragged out of the palette ('' = eraser). */
   const [dragClass, setDragClass] = useState<string | null>(null)
   /** Heroic level box being dragged (0-based). */
@@ -165,12 +171,24 @@ export default function ClassSelector() {
 
   /** A box click: drop the armed class, or pick this box's class up. */
   function boxClick(idx: number) {
+    if (armedFrom !== null) {
+      swapLevels(armedFrom, idx)
+      setArmed(null)
+      setArmedFrom(null)
+      return
+    }
     if (armed !== null) {
       assignLevel(idx, armed)
       return
     }
     const cur = levelClasses[idx]
-    if (cur) setArmed(cur)
+    if (cur) { setArmed(cur); setArmedFrom(idx) }
+  }
+
+  /** Palette click: arm (or disarm) a class to paint onto boxes. */
+  function armFromPalette(name: string) {
+    setArmedFrom(null)
+    setArmed(a => (a === name && armedFrom === null ? null : name))
   }
 
   function endDrag() {
@@ -221,7 +239,7 @@ export default function ClassSelector() {
                 draggable
                 onDragStart={() => { setDragClass(ERASER); setDragLevel(null) }}
                 onDragEnd={endDrag}
-                onClick={() => setArmed(a => (a === ERASER ? null : ERASER))}
+                onClick={() => armFromPalette(ERASER)}
                 title="Drag onto a level box (or click, then click a box) to clear it"
               >
                 <span className={styles.eraserGlyph}>✕</span>
@@ -244,7 +262,7 @@ export default function ClassSelector() {
                     disabled={!!reason}
                     onDragStart={() => { setDragClass(cls.Name); setDragLevel(null) }}
                     onDragEnd={endDrag}
-                    onClick={() => setArmed(a => (a === cls.Name ? null : cls.Name))}
+                    onClick={() => armFromPalette(cls.Name)}
                     title={reason ?? `${cls.Name}${cls.BaseClass ? ` (${cls.BaseClass} archetype)` : ''} — drag onto a level box, or click then click a box`}
                   >
                     <DdoIcon category="ClassImages" name={cls.Name} size={26} />
@@ -260,11 +278,13 @@ export default function ClassSelector() {
 
             <div className={styles.toolbar}>
               <span className={styles.hint}>
-                {armed === null
-                  ? 'Drag a class onto a level box — or drag boxes to swap them.'
-                  : `${armedLabel} armed — click a level box to place it.`}
+                {armedFrom !== null
+                  ? `Level ${armedFrom + 1} (${armedLabel}) picked up: click another level box to swap them.`
+                  : armed === null
+                    ? 'Drag or click a class onto a level box. To reorder, drag a box onto another, or click a box then click where it should go.'
+                    : `${armedLabel} armed: click a level box to place it.`}
               </span>
-              {armed !== null && armed !== ERASER && (
+              {armed !== null && armedFrom === null && armed !== ERASER && (
                 <button className={styles.toolBtn} disabled={emptySlots <= 0}
                   onClick={() => fillEmpty(armed)}
                   title={`Assign all remaining heroic levels to ${armed}`}>Fill empty</button>
@@ -291,7 +311,7 @@ export default function ClassSelector() {
                   <div
                     key={i}
                     data-level={i + 1}
-                    className={`${styles.levelBox} ${cls ? styles.levelBoxFilled : ''} ${dragOverLevel === i ? styles.levelBoxDragOver : ''}`}
+                    className={`${styles.levelBox} ${cls ? styles.levelBoxFilled : ''} ${dragOverLevel === i || armedFrom === i ? styles.levelBoxDragOver : ''}`}
                     style={colour ? { borderColor: colour } : undefined}
                     draggable={!!cls}
                     onDragStart={() => { setDragLevel(i); setDragClass(null) }}
@@ -301,7 +321,7 @@ export default function ClassSelector() {
                     onDragEnd={endDrag}
                     onClick={() => boxClick(i)}
                     title={cls
-                      ? `Level ${i + 1}: ${cls} — drag onto another box to swap`
+                      ? `Level ${i + 1}: ${cls}. Drag onto another box, or click it then another box, to swap`
                       : `Level ${i + 1}: empty — drop a class here`}
                   >
                     <span className={styles.boxNum}>{i + 1}</span>

@@ -11,7 +11,8 @@ import { useCharacter } from '../../context/CharacterContext'
 import type { DDOClass, Feat, Race } from '../../types/ddo'
 import { getLevelTrainingEntries } from '../../lib/levelTraining'
 import type { LevelTrainingEntry } from '../../lib/levelTraining'
-import { SKILLS } from '../../lib/gamedata'
+import { SKILLS, HEROIC_MAX_LEVEL } from '../../lib/gamedata'
+import { getLevelClasses } from '../../lib/levelProgression'
 import styles from './LevelTrainingPanel.module.css'
 
 // ---------------------------------------------------------------------------
@@ -23,9 +24,18 @@ interface LevelCardProps {
   allFeats: Feat[]
   collapsed: boolean
   onToggle: () => void
+  /** Classes in the build, for the per-level class picker. */
+  buildClasses: string[]
+  /** Class at the level before / after this one ('' = none or empty). */
+  prevClass: string
+  nextClass: string
+  onSetClass: (name: string) => void
+  onMove: (dir: -1 | 1) => void
 }
 
-function LevelCard({ entry, allFeats, collapsed, onToggle }: LevelCardProps) {
+function LevelCard({
+  entry, allFeats, collapsed, onToggle, buildClasses, prevClass, nextClass, onSetClass, onMove,
+}: LevelCardProps) {
   const {
     charLevel, className, featSlotKeys, featChoices,
     skillPointsAvailable, skillPointsSpent, skillRanks, automaticFeats,
@@ -37,9 +47,53 @@ function LevelCard({ entry, allFeats, collapsed, onToggle }: LevelCardProps) {
 
   return (
     <div className={styles.card}>
-      <button className={styles.cardHeader} onClick={onToggle}>
-        <span className={styles.levelBadge}>L{charLevel}</span>
-        <span className={styles.className}>{className || '—'}</span>
+      {/* V2 parity: each level row carries its class, so the order is set
+          here (V2 LevelTrainingPane class combo). Swapping with a
+          neighbour moves a class level earlier or later. */}
+      <div className={styles.cardHeader} onClick={onToggle}>
+        <button
+          type="button"
+          className={styles.toggleBtn}
+          onClick={e => { e.stopPropagation(); onToggle() }}
+          aria-expanded={!collapsed}
+          aria-label={`Level ${charLevel} details`}
+        >
+          <span className={styles.levelBadge}>L{charLevel}</span>
+        </button>
+        <select
+          className={styles.classSelect}
+          value={className}
+          onClick={e => e.stopPropagation()}
+          onChange={e => onSetClass(e.target.value)}
+          aria-label={`Class at level ${charLevel}`}
+          title="Class taken at this level"
+        >
+          {!buildClasses.includes(className) && <option value={className}>{className || '—'}</option>}
+          {buildClasses.map(n => <option key={n} value={n}>{n}</option>)}
+        </select>
+        <span className={styles.moveBtns}>
+          <button
+            type="button"
+            className={styles.moveBtn}
+            disabled={!prevClass || prevClass === className}
+            onClick={e => { e.stopPropagation(); onMove(-1) }}
+            aria-label={`Move level ${charLevel} earlier`}
+            title={prevClass && prevClass !== className
+              ? `Swap with level ${charLevel - 1} (${prevClass})`
+              : 'Already the same class as the level before'}
+          >▲</button>
+          <button
+            type="button"
+            className={styles.moveBtn}
+            disabled={!nextClass || nextClass === className}
+            onClick={e => { e.stopPropagation(); onMove(1) }}
+            aria-label={`Move level ${charLevel} later`}
+            title={nextClass && nextClass !== className
+              ? `Swap with level ${charLevel + 1} (${nextClass})`
+              : 'Already the same class as the level after'}
+          >▼</button>
+        </span>
+        <span className={styles.headerSpacer} />
         {!collapsed && (
           <span className={styles.spBudget} title="Skill points spent / available">
             SP {skillPointsSpent}/{skillPointsAvailable}
@@ -47,7 +101,7 @@ function LevelCard({ entry, allFeats, collapsed, onToggle }: LevelCardProps) {
           </span>
         )}
         <span className={styles.chevron}>{collapsed ? '▸' : '▾'}</span>
-      </button>
+      </div>
 
       {!collapsed && (
         <div className={styles.cardBody}>
@@ -143,7 +197,7 @@ function LevelCard({ entry, allFeats, collapsed, onToggle }: LevelCardProps) {
 // ---------------------------------------------------------------------------
 
 export default function LevelTrainingPanel() {
-  const { build } = useCharacter()
+  const { build, dispatch } = useCharacter()
   const [allClasses, setAllClasses] = useState<DDOClass[]>([])
   const [allRaces, setAllRaces] = useState<Race[]>([])
   const [allFeats, setAllFeats] = useState<Feat[]>([])
@@ -161,6 +215,24 @@ export default function LevelTrainingPanel() {
   )
 
   const hasSelection = build.race || build.classes.some(c => c.name && c.levels > 0)
+
+  const levelClasses = getLevelClasses(build)
+  const buildClasses = build.classes.map(c => c.name).filter(Boolean) as string[]
+
+  function setClassAt(charLevel: number, name: string) {
+    dispatch({ type: 'SET_LEVEL_CLASS', level: charLevel - 1, name })
+  }
+
+  /** Swap the class at `charLevel` with its neighbour above (-1) or below (+1). */
+  function moveLevel(charLevel: number, dir: -1 | 1) {
+    const i = charLevel - 1
+    const j = i + dir
+    if (j < 0 || j >= HEROIC_MAX_LEVEL) return
+    const next = levelClasses.slice(0, HEROIC_MAX_LEVEL)
+    while (next.length < HEROIC_MAX_LEVEL) next.push('')
+    ;[next[i], next[j]] = [next[j], next[i]]
+    dispatch({ type: 'SET_LEVEL_CLASSES', levels: next })
+  }
 
   function toggleAll(toCollapsed: boolean) {
     const next: Record<number, boolean> = {}
@@ -181,6 +253,11 @@ export default function LevelTrainingPanel() {
               <button className={styles.toolbarBtn} onClick={() => toggleAll(true)}>Collapse all</button>
               <span className={styles.toolbarNote}>Heroic levels 1–{Math.min(20, build.totalLevel)}</span>
             </div>
+            {buildClasses.length > 1 && (
+              <p className={styles.orderHint}>
+                Pick the class for any level from its dropdown, or use ▲ ▼ to move a class level earlier or later.
+              </p>
+            )}
             <div className={styles.levels}>
               {entries.map(entry => (
                 <LevelCard
@@ -189,6 +266,11 @@ export default function LevelTrainingPanel() {
                   allFeats={allFeats}
                   collapsed={collapsed[entry.charLevel] ?? false}
                   onToggle={() => setCollapsed(prev => ({ ...prev, [entry.charLevel]: !(prev[entry.charLevel] ?? false) }))}
+                  buildClasses={buildClasses}
+                  prevClass={levelClasses[entry.charLevel - 2] ?? ''}
+                  nextClass={entry.charLevel < HEROIC_MAX_LEVEL ? (levelClasses[entry.charLevel] ?? '') : ''}
+                  onSetClass={name => setClassAt(entry.charLevel, name)}
+                  onMove={dir => moveLevel(entry.charLevel, dir)}
                 />
               ))}
             </div>

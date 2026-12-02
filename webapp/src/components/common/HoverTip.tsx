@@ -115,18 +115,52 @@ export function tipProps(content: TipContent) {
   }
 }
 
+/**
+ * Touch screens send a tap as touchstart, touchend, then emulated mouse
+ * events (mouseover, mousemove, mousedown, mouseup, click) on the same spot.
+ * The emulated mouseenter shows the card and the emulated mousedown used to
+ * drop it straight away, so on a phone a description flashed for one frame.
+ * A mousedown that follows a touch inside this window is that emulation, not
+ * a real click, and is ignored: on touch a tap elsewhere dismisses instead.
+ */
+const TOUCH_EMULATION_MS = 1000
+let lastTouch = -Infinity
+
+function insideTipOrTarget(t: EventTarget | null): boolean {
+  return t instanceof Element && !!t.closest('[data-tip], [role="tooltip"]')
+}
+
 /** Renders whichever tooltip is showing. Mount once near the app root. */
 export function TipLayer() {
   const tip = useSyncExternalStore(subscribe, () => current, () => null)
   // A click usually changes what the hovered thing is (a rank, a pick), and
   // a scroll moves it out from under the pointer: drop the stale card.
   useEffect(() => {
-    const drop = () => hideTip()
-    window.addEventListener('scroll', drop, true)
-    window.addEventListener('mousedown', drop, true)
+    const onScroll = (e: Event) => {
+      // Scrolling a long card's own body must not close it.
+      if (e.target instanceof Element && e.target.closest('[role="tooltip"]')) return
+      hideTip()
+    }
+    const onMouseDown = () => {
+      if (performance.now() - lastTouch < TOUCH_EMULATION_MS) return
+      hideTip()
+    }
+    const onTouch = (e: TouchEvent) => {
+      lastTouch = performance.now()
+      // A tap on another described thing replaces the card through its own
+      // emulated mouseenter; a tap on anything else dismisses it.
+      if (e.type === 'touchstart' && current && !insideTipOrTarget(e.target)) hideTip()
+    }
+    const opts = { capture: true, passive: true } as const
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('mousedown', onMouseDown, true)
+    window.addEventListener('touchstart', onTouch, opts)
+    window.addEventListener('touchend', onTouch, opts)
     return () => {
-      window.removeEventListener('scroll', drop, true)
-      window.removeEventListener('mousedown', drop, true)
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('mousedown', onMouseDown, true)
+      window.removeEventListener('touchstart', onTouch, opts)
+      window.removeEventListener('touchend', onTouch, opts)
     }
   }, [])
   return tip ? <TipBox tip={tip} /> : null
